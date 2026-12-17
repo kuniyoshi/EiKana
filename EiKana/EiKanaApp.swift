@@ -1,95 +1,33 @@
-import SwiftUI
-import SwiftData
 import AppKit
-@MainActor
-class AppDelegate: NSObject, NSApplicationDelegate {
-    private var statusItem: NSStatusItem?
-    private var window: NSWindow?
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = statusItem?.button {
-            button.image = NSImage(
-                systemSymbolName: "bird.fill",
-                accessibilityDescription: Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
-            )
-            let menu = NSMenu()
-            menu.addItem(NSMenuItem(title: "Edit…", action: #selector(showWindow), keyEquivalent: "e"))
-            menu.addItem(NSMenuItem.separator())
-            menu.addItem(NSMenuItem(title: "Quit", action: #selector(quitApp), keyEquivalent: "q"))
-            statusItem?.menu = menu
-            // 3分後にステータスバーアイテムを非表示にする
-            DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
-                if let item = self?.statusItem {
-                    NSStatusBar.system.removeStatusItem(item)
-                    self?.statusItem = nil
-                }
-            }
-        }
-    }
-    @objc
-    private func toggleWindow() {
-        if let window = window, window.isVisible {
-            window.orderOut(nil) // すでに表示中なら隠す
-            return
-        }
-        if window == nil {
-            let contentView = ContentView()
-                .environment(\.modelContext, EiKanaApp.sharedModelContainer.mainContext)
-            let newWindow = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 400, height: 520),
-                styleMask: [.titled, .closable, .miniaturizable],
-                backing: .buffered,
-                defer: false
-            )
-            newWindow.isReleasedWhenClosed = false
-            newWindow.title = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "App"
-            newWindow.contentView = NSHostingView(rootView: contentView)
-            window = newWindow
-        }
-        window!.center()
-        window!.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-    @objc
-    private func showWindow() {
-        toggleWindow()
-    }
-    @objc func quitApp() {
-        NSApp.terminate(nil)
-    }
-}
-@Model
-class PreferenceData {
-    init() {
-    }
-}
+import SwiftUI
 @main
 struct EiKanaApp: App {
-    static var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            PreferenceData.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
-    private let imeManager = IMEManager()
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema()
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
+        @Bindable var delegate = delegate
+        MenuBarExtra("EiKana", systemImage: "bird.fill", isInserted: $delegate.showMenu) {
+            SettingsLink {
+                Text("Edit…")
+            }
+            .keyboardShortcut("e")
+            Divider()
+            Button("Quit") { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
+        }
         Settings {
+            ContentView()
+        }
+    }
+}
+@MainActor @Observable
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var showMenu = true
+    private let imeManager = IMEManager()
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        Task {
+            do { try await Task.sleep(for: .seconds(180)) } catch { return }
+            showMenu = false
         }
     }
 }

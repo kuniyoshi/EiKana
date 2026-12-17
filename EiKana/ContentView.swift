@@ -1,48 +1,40 @@
-import SwiftUI
-import SwiftData
-import Foundation
 import ServiceManagement
+import SwiftUI
 struct ContentView: View {
-    @AppStorage("modifierKeyType") private var modifierKeyType: String = "control"
-    @AppStorage("launchAtLogin") private var launchAtLogin: Bool = false
-    @Environment(\.modelContext) private var modelContext
+    @AppStorage(ModifierKey.preferenceKey) private var modifierKey: ModifierKey = .control
+    @State private var launchAtLogin = false
+    @State private var loginError: String?
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
-        VStack(spacing: 20) {
-            Picker("切り替えキー", selection: $modifierKeyType) {
-                Text("Control").tag("control")
-                Text("Command").tag("command")
+        Form {
+            Picker("切り替えキー", selection: $modifierKey) {
+                Text("Control").tag(ModifierKey.control)
+                Text("Command").tag(ModifierKey.command)
             }
             .pickerStyle(.segmented)
-            .padding()
-            Toggle("ログイン時に起動", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { oldValue, newValue in
-                    updateLaunchAtLogin(newValue)
-                }
-                .padding(.horizontal)
+            Toggle("ログイン時に起動", isOn: Binding(get: { launchAtLogin }, set: updateLaunchAtLogin))
+            if let loginError {
+                Text(loginError).foregroundStyle(.red)
+            }
         }
-        .padding()
-        .onAppear {
-            checkLaunchAtLoginStatus()
+        .formStyle(.grouped)
+        .frame(width: 400, height: 180)
+        .onChange(of: scenePhase, initial: true) { _, _ in
+            launchAtLogin = SMAppService.mainApp.status == .enabled
         }
     }
     private func updateLaunchAtLogin(_ enabled: Bool) {
-        if #available(macOS 13.0, *) {
-            do {
-                if enabled {
-                    try SMAppService.mainApp.register()
-                } else {
-                    try SMAppService.mainApp.unregister()
-                }
-            } catch {
-                print("Failed to update launch at login: \(error)")
-                launchAtLogin = !enabled
+        loginError = nil
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
             }
+        } catch {
+            loginError = error.localizedDescription
         }
-    }
-    private func checkLaunchAtLoginStatus() {
-        if #available(macOS 13.0, *) {
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
 #Preview {
