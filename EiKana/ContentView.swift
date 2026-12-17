@@ -12,7 +12,10 @@ struct ContentView: View {
                 Text("Command").tag(ModifierKey.command)
             }
             .pickerStyle(.segmented)
-            Toggle("ログイン時に起動", isOn: Binding(get: { launchAtLogin }, set: updateLaunchAtLogin))
+            Toggle("ログイン時に起動", isOn: Binding(
+                get: { launchAtLogin },
+                set: { enabled in updateLaunchAtLogin(enabled) }
+            ))
             if let loginError {
                 Text(loginError).foregroundStyle(.red)
             }
